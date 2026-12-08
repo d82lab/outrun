@@ -1,6 +1,6 @@
 # .D82 SUNSET RUN
 
-OutRun-hangulatú, színes pszeudo-3D autós játék **M5Stack Cardputer**-re (ESP32-S3, 240×135).
+OutRun-hangulatú, színes pszeudo-3D autós játék **M5Stack Cardputer**-re (ESP32-S3, 240×135) – Cardputer ADV-n is.
 
 ## Jellemzők
 - Könnyű irányítás: alapból **automata gáz**, elég kormányozni
@@ -18,6 +18,7 @@ OutRun-hangulatú, színes pszeudo-3D autós játék **M5Stack Cardputer**-re (E
 | `G` | automata gáz be/ki |
 | `M` | hang be/ki |
 | `P` | szünet |
+| `R` | kép megfordítása 180°-kal |
 | `ENTER` / G0 gomb | start |
 | `` ` `` (ESC) | vissza a menübe |
 

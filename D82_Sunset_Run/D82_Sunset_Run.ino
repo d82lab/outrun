@@ -9,6 +9,7 @@
      ;  (vagy W) = gáz            .  (vagy S) = fék
      G = automata gáz be/ki  (alapból BE: elég csak kormányozni!)
      M = hang be/ki     P = szünet     ENTER vagy G0 gomb = start
+     R = kép megfordítása 180 fokkal (ha fejjel lefelé lenne)
      ` (ESC) = vissza a címképernyőre
    JÁTÉK
      Érj el a következő CHECKPOINT kapuig, mielőtt lejár az idő!
@@ -116,6 +117,8 @@ float position = 0, playerX = 0, speed = 0, timeLeft = START_TIME, bgOff = 0;
 float skyT = 1, msgT = 0, shakeT = 0, overT = 0, crashCd = 0, scoreF = 0, engineF = 0;
 int stage = 0, prevTheme = 0, lastBlock = 0, steerDir = 0, lastSec = 99;
 uint32_t score = 0, hiScore = 0, lastMs = 0, engMs = 0;
+bool flip = false;
+uint8_t landRot[2] = {1, 3};
 bool autoGas = true, sound = true, offroad = false, braking = false, newRecord = false;
 bool kLeft, kRight, kGas, kBrake;
 char msg[32] = "", msg2[32] = "";
@@ -125,7 +128,7 @@ uint8_t mtnFar[512], mtnNear[512], bld[64];
 uint8_t starX[40], starY[40];
 
 struct Btn { bool prev = false; bool fire(bool now) { bool r = now && !prev; prev = now; return r; } };
-Btn bEnter, bG, bM, bP, bEsc;
+Btn bEnter, bG, bM, bP, bEsc, bR;
 
 // ------------------------------------------------------------------ véletlen
 static uint32_t rs = 0xD82D82u;
@@ -745,7 +748,7 @@ static void drawTitle() {
   if ((millis() / 400) & 1) txt("ENTER = START", SW / 2, 60, 2, C_YEL, top_center);
   panel(14, 80, SW - 28, 38);
   txt(",  /  KORMANY    ;  GAZ    .  FEK", SW / 2, 85, 1, C_WHT, top_center);
-  txt("G AUTO-GAZ   M HANG   P SZUNET", SW / 2, 96, 1, C_WHT, top_center);
+  txt("G AUTO-GAZ  M HANG  P SZUNET  R FORDIT", SW / 2, 96, 1, C_WHT, top_center);
   snprintf(b, sizeof(b), "AUTO-GAZ: %s   HANG: %s", autoGas ? "BE" : "KI", sound ? "BE" : "KI");
   txt(b, SW / 2, 107, 1, C_GRN, top_center);
   txt("(c) 2026 Dudik Laszlo - d82lab.hu", SW / 2, SH - 2, 1, C565(200, 200, 220), bottom_center);
@@ -788,11 +791,25 @@ static void render() {
   cv.pushSprite(0, 0);
 }
 
+// ------------------------------------------------------------------ tájolás
+// A Cardputer ADV kijelzője más alap-tájolással indulhat, ezért nem vakon
+// setRotation(1): megkeressük, melyik forgatásnál széles a kép (240x135).
+static void findLandscape() {
+  auto& d = M5Cardputer.Display;
+  int n = 0;
+  uint8_t found[4];
+  for (uint8_t r = 0; r < 4; r++) { d.setRotation(r); if (d.width() > d.height()) found[n++] = r; }
+  if (n >= 2) {
+    if (found[1] == 1) { landRot[0] = found[1]; landRot[1] = found[0]; }
+    else { landRot[0] = found[0]; landRot[1] = found[1]; }
+  }
+}
+static void applyRotation() { M5Cardputer.Display.setRotation(landRot[flip ? 1 : 0]); }
+
 // ------------------------------------------------------------------ setup / loop
 void setup() {
   auto cfg = M5.config();
   M5Cardputer.begin(cfg, true);
-  M5Cardputer.Display.setRotation(1);
   M5Cardputer.Speaker.setVolume(90);
 
   cv.setColorDepth(16);
@@ -806,6 +823,9 @@ void setup() {
   hiScore = prefs.getUInt("hi", 0);
   sound   = prefs.getBool("snd", true);
   autoGas = prefs.getBool("auto", true);
+  flip    = prefs.getBool("flip", false);
+  findLandscape();
+  applyRotation();
 
   buildTrack();
   buildBackground();
@@ -833,6 +853,8 @@ void loop() {
   bool km = bM.fire(kb.isKeyPressed('m'));
   bool kp = bP.fire(kb.isKeyPressed('p'));
   bool ke = bEsc.fire(kb.isKeyPressed('`'));
+  bool kr = bR.fire(kb.isKeyPressed('r'));
+  if (kr) { flip = !flip; prefs.putBool("flip", flip); applyRotation(); }
 
   if (kg) {
     autoGas = !autoGas;
