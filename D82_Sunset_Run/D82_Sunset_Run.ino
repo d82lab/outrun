@@ -29,23 +29,13 @@ constexpr int HZ = SH / 2 + 1;              // háttér-horizont
 M5Canvas cv(&M5Cardputer.Display);
 Preferences prefs;
 
-static constexpr uint16_t C565(uint8_t r, uint8_t g, uint8_t b) {
-  return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-}
-constexpr uint16_t BLK = C565(0, 0, 0),       WHT = C565(255, 255, 255);
-constexpr uint16_t YEL = C565(255, 225, 40),  RED = C565(255, 40, 40);
-constexpr uint16_t CYN = C565(0, 230, 255),   PNK = C565(255, 80, 200);
-constexpr uint16_t GRN = C565(60, 230, 90),   GRY = C565(120, 120, 130);
-constexpr uint16_t DGR = C565(40, 40, 46);
+#define C565(r, g, b) ((uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3)))
+constexpr uint16_t C_BLK = C565(0, 0, 0),       C_WHT = C565(255, 255, 255);
+constexpr uint16_t C_YEL = C565(255, 225, 40),  C_RED = C565(255, 40, 40);
+constexpr uint16_t C_CYN = C565(0, 230, 255),   C_PNK = C565(255, 80, 200);
+constexpr uint16_t C_GRN = C565(60, 230, 90),   C_GRY = C565(120, 120, 130);
+constexpr uint16_t C_DGR = C565(40, 40, 46);
 
-static uint16_t mix(uint16_t a, uint16_t b, float t) {
-  if (t <= 0.f) return a;
-  if (t >= 1.f) return b;
-  int ar = a >> 11, ag = (a >> 5) & 63, ab = a & 31;
-  int br = b >> 11, bg = (b >> 5) & 63, bb = b & 31;
-  int r = ar + (int)((br - ar) * t), g = ag + (int)((bg - ag) * t), bl = ab + (int)((bb - ab) * t);
-  return (uint16_t)((r << 11) | (g << 5) | bl);
-}
 
 // ------------------------------------------------------------------ pálya / fizika
 constexpr float SEG_L     = 200.0f;
@@ -108,6 +98,16 @@ const Theme THEMES[] = {
     C565(20,90,50), C565(250,250,255), D_PINE, SKY_SNOW},
 };
 constexpr int NT = sizeof(THEMES) / sizeof(THEMES[0]);
+struct Proj { float scale, camZ; int x, y, w; };
+
+static uint16_t mix(uint16_t a, uint16_t b, float t) {
+  if (t <= 0.f) return a;
+  if (t >= 1.f) return b;
+  int ar = a >> 11, ag = (a >> 5) & 63, ab = a & 31;
+  int br = b >> 11, bg = (b >> 5) & 63, bb = b & 31;
+  int r = ar + (int)((br - ar) * t), g = ag + (int)((bg - ag) * t), bl = ab + (int)((bb - ab) * t);
+  return (uint16_t)((r << 11) | (g << 5) | bl);
+}
 
 // ------------------------------------------------------------------ állapot
 enum State { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER };
@@ -151,7 +151,7 @@ static void trap(int x1, int y1, int w1, int x2, int y2, int w2, uint16_t c) {
 static void txt(const char* s, int x, int y, float size, uint16_t c, uint8_t d) {
   cv.setTextSize(size);
   cv.setTextDatum(d);
-  cv.setTextColor(BLK);
+  cv.setTextColor(C_BLK);
   cv.drawString(s, x + 1, y + 1);
   cv.setTextColor(c);
   cv.drawString(s, x, y);
@@ -382,7 +382,6 @@ static void updateGame(float dt, bool ai, bool control) {
 }
 
 // ------------------------------------------------------------------ vetítés
-struct Proj { float scale, camZ; int x, y, w; };
 Proj P1[DRAW], P2[DRAW];
 int clipY[DRAW], segOf[DRAW];
 uint8_t thOf[DRAW];
@@ -406,14 +405,14 @@ static void drawBackground(const Theme& A, const Theme& B, float t) {
   int sx = (((int)(170 - bgOff * 0.15f)) % 320 + 320) % 320 - 40;
 
   if (sky == SKY_NIGHT) {
-    for (int i = 0; i < 40; i++) cv.drawPixel(starX[i], starY[i], (i & 3) ? C565(200, 200, 255) : WHT);
+    for (int i = 0; i < 40; i++) cv.drawPixel(starX[i], starY[i], (i & 3) ? C565(200, 200, 255) : C_WHT);
     cv.fillCircle(sx, 20, 9, sun);
     cv.fillCircle(sx + 4, 17, 8, mix(top, bot, 17.0f / HZ));   // holdsarló
   } else {
     int sy = HZ - 22, r = sky == SKY_SYNTH ? 20 : 14;
     cv.fillCircle(sx, sy, r, sun);
     if (sky == SKY_SYNTH) {
-      cv.fillCircle(sx, sy + 6, r - 6, mix(sun, PNK, 0.45f));
+      cv.fillCircle(sx, sy + 6, r - 6, mix(sun, C_PNK, 0.45f));
       for (int k = 0; k < 6; k++) {
         int ly = sy + 2 + k * 3;
         if (ly < sy + r) cv.fillRect(sx - r - 1, ly, 2 * r + 3, 1 + k / 2, mix(top, bot, (float)ly / HZ));
@@ -426,7 +425,7 @@ static void drawBackground(const Theme& A, const Theme& B, float t) {
   for (int x = 0; x < SW; x++) {
     int h = mtnFar[(x + of) & 511];
     cv.drawFastVLine(x, HZ - h, h, mf);
-    if (sky == SKY_SNOW && h > 25) cv.drawFastVLine(x, HZ - h, (h - 25) / 2 + 1, WHT);
+    if (sky == SKY_SNOW && h > 25) cv.drawFastVLine(x, HZ - h, (h - 25) / 2 + 1, C_WHT);
   }
   if (sky == SKY_NIGHT) {                     // városi sziluett ablakokkal
     for (int x = 0; x < SW; x++) {
@@ -435,7 +434,7 @@ static void drawBackground(const Theme& A, const Theme& B, float t) {
       cv.drawFastVLine(x, HZ - h, h, mn);
       if ((gx & 3) == 1)
         for (int wy = HZ - h + 3; wy < HZ - 3; wy += 4)
-          if (((idx * 7 + wy * 13) & 5) == 1) cv.drawPixel(x, wy, YEL);
+          if (((idx * 7 + wy * 13) & 5) == 1) cv.drawPixel(x, wy, C_YEL);
     }
   } else {
     for (int x = 0; x < SW; x++) {
@@ -463,7 +462,7 @@ static void drawSegment(int n, int i, const Theme& t, float fog, int maxy) {
   int m = i % CP_SEGS;
   if (m <= 1) {                               // sakktábla rajt/checkpoint csík
     for (int k = 0; k < 8; k++) {
-      uint16_t c = ((k + m) & 1) ? BLK : WHT;
+      uint16_t c = ((k + m) & 1) ? C_BLK : C_WHT;
       float f = -1.0f + (2 * k + 1) / 8.0f;
       trap(a.x + (int)(a.w * f), a.y, a.w / 8, b.x + (int)(b.w * f), b.y, b.w / 8, c);
     }
@@ -548,7 +547,7 @@ static void drawLamp(int x, int y, float s, uint16_t pole, uint16_t light, bool 
   cv.fillRect(dir > 0 ? x : x - arm, y - h, arm, pw, pole);
   int lx = x + dir * arm, r = (int)(110 * s); if (r < 1) r = 1;
   int ly = y - h + pw + r / 2;
-  cv.fillCircle(lx, ly, r + (r / 2 > 0 ? r / 2 : 1), mix(light, BLK, 0.6f));
+  cv.fillCircle(lx, ly, r + (r / 2 > 0 ? r / 2 : 1), mix(light, C_BLK, 0.6f));
   cv.fillCircle(lx, ly, r, light);
 }
 static void drawPine(int x, int y, float s, uint16_t c, uint16_t snow) {
@@ -573,8 +572,8 @@ static void drawBillboard(int x, int y, float s) {
   int bw = (int)(1700 * s), bh = (int)(800 * s), ph = (int)(900 * s);
   if (bw < 4) return;
   int pw = (int)(70 * s); if (pw < 1) pw = 1;
-  cv.fillRect(x - bw / 3, y - ph, pw, ph, GRY);
-  cv.fillRect(x + bw / 3 - pw, y - ph, pw, ph, GRY);
+  cv.fillRect(x - bw / 3, y - ph, pw, ph, C_GRY);
+  cv.fillRect(x + bw / 3 - pw, y - ph, pw, ph, C_GRY);
   int top = y - ph - bh, bdr = bw / 40 > 0 ? bw / 40 : 1;
   cv.fillRect(x - bw / 2, top, bw, bh, C565(20, 20, 30));
   cv.fillRect(x - bw / 2 + bdr, top + bdr, bw - 2 * bdr, bh / 2 - bdr, C565(255, 40, 160));
@@ -582,7 +581,7 @@ static void drawBillboard(int x, int y, float s) {
   if (bw >= 40) {
     cv.setTextSize(bw * 0.7f / 42.0f);
     cv.setTextDatum(middle_center);
-    cv.setTextColor(WHT);
+    cv.setTextColor(C_WHT);
     cv.drawString(".D82LAB", x, top + bh / 2);
   }
 }
@@ -600,13 +599,13 @@ static void drawGate(const Proj& a, float s) {
     float ts = (xr - xl) * 0.6f / 60.0f, tmax = bh / 9.0f;
     cv.setTextSize(ts < tmax ? ts : tmax);
     cv.setTextDatum(middle_center);
-    cv.setTextColor(WHT);
+    cv.setTextColor(C_WHT);
     cv.drawString("CHECKPOINT", a.x, a.y - h - bh / 2);
   }
 }
 static void drawDeco(uint8_t kind, const Theme& t, int x, int y, float s, bool left) {
   if (kind == 2) { drawBillboard(x, y, s); return; }
-  if (kind == 3) { drawBush(x, y, s, mix(t.grass2, BLK, 0.35f)); return; }
+  if (kind == 3) { drawBush(x, y, s, mix(t.grass2, C_BLK, 0.35f)); return; }
   switch (t.decoType) {
     case D_PALM:   drawPalm(x, y, s, t.deco1, t.deco2); break;
     case D_CACTUS: drawCactus(x, y, s, t.deco1, t.deco2); break;
@@ -619,18 +618,18 @@ static void drawCar(int x, int y, float s, uint16_t col) {
   if (w < 2) return;
   if (w < 6) { cv.fillRect(x - w / 2, y - w / 2, w, w / 2 + 1, col); return; }
   int h = w * 55 / 100, x0 = x - w / 2;
-  uint16_t dark = mix(col, BLK, 0.45f);
+  uint16_t dark = mix(col, C_BLK, 0.45f);
   int r = w / 12;
   cv.fillRect(x0 + 1, y - h / 10, w - 2, h / 10 + 1, C565(20, 20, 20));
-  cv.fillRect(x0 + w / 20, y - h * 3 / 10, w * 2 / 10, h * 3 / 10, BLK);
-  cv.fillRect(x0 + w - w / 20 - w * 2 / 10, y - h * 3 / 10, w * 2 / 10, h * 3 / 10, BLK);
+  cv.fillRect(x0 + w / 20, y - h * 3 / 10, w * 2 / 10, h * 3 / 10, C_BLK);
+  cv.fillRect(x0 + w - w / 20 - w * 2 / 10, y - h * 3 / 10, w * 2 / 10, h * 3 / 10, C_BLK);
   rrect(x0, y - h * 8 / 10, w, h * 5 / 10, r, col);
   rrect(x0 + w * 16 / 100, y - h, w * 68 / 100, h * 36 / 100, r, dark);
   cv.fillRect(x0 + w * 22 / 100, y - h + h * 8 / 100, w * 56 / 100, h * 20 / 100, C565(60, 80, 120));
   int lh = h * 12 / 100 > 0 ? h * 12 / 100 : 1;
-  cv.fillRect(x0 + w * 5 / 100, y - h * 65 / 100, w * 20 / 100, lh, RED);
-  cv.fillRect(x0 + w * 75 / 100, y - h * 65 / 100, w * 20 / 100, lh, RED);
-  cv.fillRect(x - w / 10, y - h * 45 / 100, w / 5, h / 10 > 0 ? h / 10 : 1, WHT);
+  cv.fillRect(x0 + w * 5 / 100, y - h * 65 / 100, w * 20 / 100, lh, C_RED);
+  cv.fillRect(x0 + w * 75 / 100, y - h * 65 / 100, w * 20 / 100, lh, C_RED);
+  cv.fillRect(x - w / 10, y - h * 45 / 100, w / 5, h / 10 > 0 ? h / 10 : 1, C_WHT);
 }
 
 static void renderSprites() {
@@ -669,26 +668,26 @@ static void drawPlayer() {
   uint16_t red = C565(230, 20, 30), redD = C565(150, 10, 20), redL = C565(255, 110, 110);
 
   cv.fillEllipse(cx, by, 36, 4, C565(15, 15, 15));
-  rrect(cx - 34, by - 11, 12, 11, 2, BLK);
-  rrect(cx + 22, by - 11, 12, 11, 2, BLK);
+  rrect(cx - 34, by - 11, 12, 11, 2, C_BLK);
+  rrect(cx + 22, by - 11, 12, 11, 2, C_BLK);
   rrect(cx - 33, by - 22, 66, 16, 5, red);
   rrect(cx - 29 + tilt, by - 28, 58, 8, 3, redD);
   cv.drawFastHLine(cx - 26 + tilt, by - 28, 52, redL);
   cv.fillRect(cx - 22 + tilt * 2, by - 33, 44, 5, C565(60, 80, 110));
   cv.fillCircle(cx - 9 + tilt * 2, by - 33, 4, C565(255, 210, 80));   // szőke utas
   cv.fillCircle(cx + 9 + tilt * 2, by - 33, 4, C565(70, 40, 20));     // sofőr
-  cv.fillRect(cx - 25, by - 19, 50, 7, BLK);
+  cv.fillRect(cx - 25, by - 19, 50, 7, C_BLK);
   for (int k = 0; k < 3; k++) cv.drawFastHLine(cx - 24, by - 18 + k * 2, 48, redD);
   uint16_t tl = braking ? C565(255, 120, 120) : C565(200, 30, 30);
   rrect(cx - 32, by - 20, 8, 5, 1, tl);
   rrect(cx + 24, by - 20, 8, 5, 1, tl);
-  cv.fillRect(cx - 11, by - 11, 22, 8, WHT);
+  cv.fillRect(cx - 11, by - 11, 22, 8, C_WHT);
   cv.setTextSize(1);
   cv.setTextDatum(middle_center);
-  cv.setTextColor(BLK);
+  cv.setTextColor(C_BLK);
   cv.drawString("D82", cx, by - 7);
-  cv.fillRect(cx - 20, by - 6, 4, 3, GRY);
-  cv.fillRect(cx + 16, by - 6, 4, 3, GRY);
+  cv.fillRect(cx - 20, by - 6, 4, 3, C_GRY);
+  cv.fillRect(cx + 16, by - 6, 4, 3, C_GRY);
   if (offroad && speed > 200) {
     uint16_t dust = C565(190, 170, 140);
     for (int k = 0; k < 3; k++) {
@@ -701,67 +700,67 @@ static void drawPlayer() {
 // ------------------------------------------------------------------ rajzolás: HUD és menük
 static void drawHUD() {
   char b[24];
-  txt("SCORE", 3, 2, 1, CYN, top_left);
+  txt("SCORE", 3, 2, 1, C_CYN, top_left);
   snprintf(b, sizeof(b), "%lu", (unsigned long)score);
-  txt(b, 3, 11, 1, WHT, top_left);
+  txt(b, 3, 11, 1, C_WHT, top_left);
 
-  txt("TIME", SW / 2, 1, 1, YEL, top_center);
+  txt("TIME", SW / 2, 1, 1, C_YEL, top_center);
   bool warn = timeLeft < 10 && ((millis() / 250) & 1);
   snprintf(b, sizeof(b), "%d", (int)ceilf(timeLeft));
-  txt(b, SW / 2, 10, 3, warn ? RED : WHT, top_center);
+  txt(b, SW / 2, 10, 3, warn ? C_RED : C_WHT, top_center);
 
-  txt("STAGE", SW - 3, 2, 1, PNK, top_right);
+  txt("STAGE", SW - 3, 2, 1, C_PNK, top_right);
   snprintf(b, sizeof(b), "%d", stage + 1);
-  txt(b, SW - 3, 11, 1, WHT, top_right);
-  if (autoGas) txt("AUTO", SW - 3, 21, 1, GRN, top_right);
+  txt(b, SW - 3, 11, 1, C_WHT, top_right);
+  if (autoGas) txt("AUTO", SW - 3, 21, 1, C_GRN, top_right);
 
   int lit = (int)(speed / MAXSPD * 12 + 0.5f);
   for (int k = 0; k < 12; k++) {
-    uint16_t c = k < lit ? (k < 7 ? GRN : (k < 10 ? YEL : RED)) : DGR;
+    uint16_t c = k < lit ? (k < 7 ? C_GRN : (k < 10 ? C_YEL : C_RED)) : C_DGR;
     cv.fillRect(3 + k * 6, SH - 9, 5, 7, c);
   }
   snprintf(b, sizeof(b), "%d", (int)(speed / MAXSPD * 290));
-  txt(b, SW - 3, SH - 11, 2, WHT, bottom_right);
-  txt("KM/H", SW - 3, SH - 1, 1, YEL, bottom_right);
+  txt(b, SW - 3, SH - 11, 2, C_WHT, bottom_right);
+  txt("KM/H", SW - 3, SH - 1, 1, C_YEL, bottom_right);
 }
 static void drawMsg() {
   if (msgT <= 0) return;
   if (msgT > 1.0f || ((int)(msgT * 8) & 1)) {
-    txt(msg, SW / 2, 48, 2, YEL, middle_center);
-    if (msg2[0]) txt(msg2, SW / 2, 64, 1, WHT, middle_center);
+    txt(msg, SW / 2, 48, 2, C_YEL, middle_center);
+    if (msg2[0]) txt(msg2, SW / 2, 64, 1, C_WHT, middle_center);
   }
 }
 static void panel(int x, int y, int w, int h) {
   cv.fillRoundRect(x, y, w, h, 6, C565(10, 8, 30));
-  cv.drawRoundRect(x, y, w, h, 6, PNK);
-  cv.drawRoundRect(x + 1, y + 1, w - 2, h - 2, 5, CYN);
+  cv.drawRoundRect(x, y, w, h, 6, C_PNK);
+  cv.drawRoundRect(x + 1, y + 1, w - 2, h - 2, 5, C_CYN);
 }
 static void drawTitle() {
   char b[32];
-  txt(".D82", SW / 2, 4, 2, CYN, top_center);
-  txt("SUNSET RUN", SW / 2 + 2, 23, 3, PNK, top_center);
+  txt(".D82", SW / 2, 4, 2, C_CYN, top_center);
+  txt("SUNSET RUN", SW / 2 + 2, 23, 3, C_PNK, top_center);
   txt("SUNSET RUN", SW / 2, 21, 3, C565(255, 200, 40), top_center);
   snprintf(b, sizeof(b), "HI-SCORE %lu", (unsigned long)hiScore);
-  txt(b, SW / 2, 47, 1, WHT, top_center);
-  if ((millis() / 400) & 1) txt("ENTER = START", SW / 2, 60, 2, YEL, top_center);
+  txt(b, SW / 2, 47, 1, C_WHT, top_center);
+  if ((millis() / 400) & 1) txt("ENTER = START", SW / 2, 60, 2, C_YEL, top_center);
   panel(14, 80, SW - 28, 38);
-  txt(",  /  KORMANY    ;  GAZ    .  FEK", SW / 2, 85, 1, WHT, top_center);
-  txt("G AUTO-GAZ   M HANG   P SZUNET", SW / 2, 96, 1, WHT, top_center);
+  txt(",  /  KORMANY    ;  GAZ    .  FEK", SW / 2, 85, 1, C_WHT, top_center);
+  txt("G AUTO-GAZ   M HANG   P SZUNET", SW / 2, 96, 1, C_WHT, top_center);
   snprintf(b, sizeof(b), "AUTO-GAZ: %s   HANG: %s", autoGas ? "BE" : "KI", sound ? "BE" : "KI");
-  txt(b, SW / 2, 107, 1, GRN, top_center);
+  txt(b, SW / 2, 107, 1, C_GRN, top_center);
   txt("(c) 2026 Dudik Laszlo - d82lab.hu", SW / 2, SH - 2, 1, C565(200, 200, 220), bottom_center);
 }
 static void drawGameOver() {
   char b[32];
   panel(30, 26, SW - 60, 84);
-  txt("GAME OVER", SW / 2, 32, 3, RED, top_center);
+  txt("GAME OVER", SW / 2, 32, 3, C_RED, top_center);
   snprintf(b, sizeof(b), "SCORE  %lu", (unsigned long)score);
-  txt(b, SW / 2, 60, 1, WHT, top_center);
-  if (newRecord) { if ((millis() / 300) & 1) txt("UJ REKORD!", SW / 2, 72, 1, YEL, top_center); }
-  else { snprintf(b, sizeof(b), "HI  %lu", (unsigned long)hiScore); txt(b, SW / 2, 72, 1, CYN, top_center); }
+  txt(b, SW / 2, 60, 1, C_WHT, top_center);
+  if (newRecord) { if ((millis() / 300) & 1) txt("UJ REKORD!", SW / 2, 72, 1, C_YEL, top_center); }
+  else { snprintf(b, sizeof(b), "HI  %lu", (unsigned long)hiScore); txt(b, SW / 2, 72, 1, C_CYN, top_center); }
   if (overT > 1.2f) {
-    txt("ENTER = UJ JATEK", SW / 2, 88, 1, GRN, top_center);
-    txt("ESC = MENU", SW / 2, 98, 1, GRY, top_center);
+    txt("ENTER = UJ JATEK", SW / 2, 88, 1, C_GRN, top_center);
+    txt("ESC = MENU", SW / 2, 98, 1, C_GRY, top_center);
   }
 }
 
@@ -779,8 +778,8 @@ static void render() {
     drawHUD();
     if (state == ST_PAUSE) {
       panel(60, 40, SW - 120, 50);
-      txt("SZUNET", SW / 2, 47, 3, YEL, top_center);
-      txt("P = TOVABB", SW / 2, 76, 1, WHT, top_center);
+      txt("SZUNET", SW / 2, 47, 3, C_YEL, top_center);
+      txt("P = TOVABB", SW / 2, 76, 1, C_WHT, top_center);
     } else if (state == ST_OVER) {
       drawGameOver();
     }
