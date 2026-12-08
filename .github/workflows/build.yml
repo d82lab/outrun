@@ -44,5 +44,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view firmware >/dev/null 2>&1 || gh release create firmware --title ".D82 Sunset Run – Cardputer firmware" --notes "Automatikusan fordított firmware M5Stack Cardputerre."
-          gh release upload firmware out/*.bin --clobber
+          gh release delete firmware --cleanup-tag -y || true
+          gh release create firmware out/*.bin --target "$GITHUB_SHA" --title ".D82 Sunset Run – Cardputer firmware" --notes "Automatically built firmware for M5Stack Cardputer / Cardputer ADV. FULL_0x0.bin = M5Burner / flasher (address 0x0), APP.bin = SD-card launcher (M5Launcher)."
