@@ -10,6 +10,7 @@
      G = automata gáz be/ki  (alapból BE: elég csak kormányozni!)
      M = hang be/ki     P = szünet     ENTER vagy G0 gomb = start
      R = kép megfordítása 180 fokkal (ha fejjel lefelé lenne)
+     L = nyelv: magyar / English
      ` (ESC) = vissza a címképernyőre
    JÁTÉK
      Érj el a következő CHECKPOINT kapuig, mielőtt lejár az idő!
@@ -99,6 +100,7 @@ const Theme THEMES[] = {
     C565(20,90,50), C565(250,250,255), D_PINE, SKY_SNOW},
 };
 constexpr int NT = sizeof(THEMES) / sizeof(THEMES[0]);
+const char* const STAGE_EN[] = {"SUNNY BEACH", "SUNSET BLVD", "DESERT", "NEON CITY", "SNOWY PEAKS"};
 struct Proj { float scale, camZ; int x, y, w; };
 
 static uint16_t mix(uint16_t a, uint16_t b, float t) {
@@ -118,6 +120,8 @@ float skyT = 1, msgT = 0, shakeT = 0, overT = 0, crashCd = 0, scoreF = 0, engine
 int stage = 0, prevTheme = 0, lastBlock = 0, steerDir = 0, lastSec = 99;
 uint32_t score = 0, hiScore = 0, lastMs = 0, engMs = 0;
 bool flip = false;
+bool en = true;                             // nyelv: true = English, false = magyar
+#define TR(hu, eng) (en ? (eng) : (hu))
 uint8_t landRot[2] = {1, 3};
 bool autoGas = true, sound = true, offroad = false, braking = false, newRecord = false;
 bool kLeft, kRight, kGas, kBrake;
@@ -128,7 +132,7 @@ uint8_t mtnFar[512], mtnNear[512], bld[64];
 uint8_t starX[40], starY[40];
 
 struct Btn { bool prev = false; bool fire(bool now) { bool r = now && !prev; prev = now; return r; } };
-Btn bEnter, bG, bM, bP, bEsc, bR;
+Btn bEnter, bG, bM, bP, bEsc, bR, bL;
 
 // ------------------------------------------------------------------ véletlen
 static uint32_t rs = 0xD82D82u;
@@ -137,6 +141,7 @@ static int rndi(int a, int b) { return a + (int)(rnd() % (uint32_t)(b - a + 1));
 static float rndf() { return (rnd() & 0xFFFF) / 65535.0f; }
 
 // ------------------------------------------------------------------ segédek
+static const char* stageName(int i) { return en ? STAGE_EN[i] : THEMES[i].name; }
 static inline float wrapPos(float p) { while (p >= TRACK_LEN) p -= TRACK_LEN; while (p < 0) p += TRACK_LEN; return p; }
 static inline int segIndex(float z) { int i = (int)(z / SEG_L) % N_SEG; return i < 0 ? i + N_SEG : i; }
 static inline float y1Of(int i) { return seg[(i + N_SEG - 1) % N_SEG].y; }
@@ -272,7 +277,7 @@ static void startGame() {
   resetRun();
   initCars();
   state = ST_PLAY;
-  showMsg("GO!", THEMES[0].name, 2.0f);
+  showMsg("GO!", stageName(0), 2.0f);
   sfx(660, 120); sfx(990, 200, true);
 }
 static void gameOver() {
@@ -368,7 +373,7 @@ static void updateGame(float dt, bool ai, bool control) {
       scoreF += 1000;
       char b[32];
       snprintf(b, sizeof(b), "CHECKPOINT +%d", bonus);
-      showMsg(b, THEMES[stage % NT].name, 2.5f);
+      showMsg(b, stageName(stage % NT), 2.5f);
       sfx(880, 100); sfx(1320, 180, true);
     }
   }
@@ -747,9 +752,10 @@ static void drawTitle() {
   txt(b, SW / 2, 47, 1, C_WHT, top_center);
   if ((millis() / 400) & 1) txt("ENTER = START", SW / 2, 60, 2, C_YEL, top_center);
   panel(14, 80, SW - 28, 38);
-  txt(",  /  KORMANY    ;  GAZ    .  FEK", SW / 2, 85, 1, C_WHT, top_center);
-  txt("G AUTO-GAZ  M HANG  P SZUNET  R FORDIT", SW / 2, 96, 1, C_WHT, top_center);
-  snprintf(b, sizeof(b), "AUTO-GAZ: %s   HANG: %s", autoGas ? "BE" : "KI", sound ? "BE" : "KI");
+  txt(TR(",  /  KORMANY    ;  GAZ    .  FEK", ",  /  STEER    ;  GAS    .  BRAKE"), SW / 2, 85, 1, C_WHT, top_center);
+  txt(TR("G AUTOGAZ M HANG P SZUNET R FORDIT", "G AUTOGAS M SOUND P PAUSE R ROTATE"), SW / 2, 96, 1, C_WHT, top_center);
+  if (en) snprintf(b, sizeof(b), "AUTO-GAS:%s SOUND:%s  L:ENG", autoGas ? "ON" : "OFF", sound ? "ON" : "OFF");
+  else    snprintf(b, sizeof(b), "AUTO-GAZ:%s HANG:%s  L:MAGYAR", autoGas ? "BE" : "KI", sound ? "BE" : "KI");
   txt(b, SW / 2, 107, 1, C_GRN, top_center);
   txt("(c) 2026 Dudik Laszlo - d82lab.hu", SW / 2, SH - 2, 1, C565(200, 200, 220), bottom_center);
 }
@@ -759,10 +765,10 @@ static void drawGameOver() {
   txt("GAME OVER", SW / 2, 32, 3, C_RED, top_center);
   snprintf(b, sizeof(b), "SCORE  %lu", (unsigned long)score);
   txt(b, SW / 2, 60, 1, C_WHT, top_center);
-  if (newRecord) { if ((millis() / 300) & 1) txt("UJ REKORD!", SW / 2, 72, 1, C_YEL, top_center); }
+  if (newRecord) { if ((millis() / 300) & 1) txt(TR("UJ REKORD!", "NEW RECORD!"), SW / 2, 72, 1, C_YEL, top_center); }
   else { snprintf(b, sizeof(b), "HI  %lu", (unsigned long)hiScore); txt(b, SW / 2, 72, 1, C_CYN, top_center); }
   if (overT > 1.2f) {
-    txt("ENTER = UJ JATEK", SW / 2, 88, 1, C_GRN, top_center);
+    txt(TR("ENTER = UJ JATEK", "ENTER = PLAY AGAIN"), SW / 2, 88, 1, C_GRN, top_center);
     txt("ESC = MENU", SW / 2, 98, 1, C_GRY, top_center);
   }
 }
@@ -781,8 +787,8 @@ static void render() {
     drawHUD();
     if (state == ST_PAUSE) {
       panel(60, 40, SW - 120, 50);
-      txt("SZUNET", SW / 2, 47, 3, C_YEL, top_center);
-      txt("P = TOVABB", SW / 2, 76, 1, C_WHT, top_center);
+      txt(TR("SZUNET", "PAUSED"), SW / 2, 47, 3, C_YEL, top_center);
+      txt(TR("P = TOVABB", "P = RESUME"), SW / 2, 76, 1, C_WHT, top_center);
     } else if (state == ST_OVER) {
       drawGameOver();
     }
@@ -824,6 +830,7 @@ void setup() {
   sound   = prefs.getBool("snd", true);
   autoGas = prefs.getBool("auto", true);
   flip    = prefs.getBool("flip", false);
+  en      = prefs.getBool("en", true);
   findLandscape();
   applyRotation();
 
@@ -854,18 +861,21 @@ void loop() {
   bool kp = bP.fire(kb.isKeyPressed('p'));
   bool ke = bEsc.fire(kb.isKeyPressed('`'));
   bool kr = bR.fire(kb.isKeyPressed('r'));
+  bool kl = bL.fire(kb.isKeyPressed('l'));
+  if (kl) { en = !en; prefs.putBool("en", en); showMsg(en ? "ENGLISH" : "MAGYAR", "", 1.2f); }
   if (kr) { flip = !flip; prefs.putBool("flip", flip); applyRotation(); }
 
   if (kg) {
     autoGas = !autoGas;
     prefs.putBool("auto", autoGas);
-    showMsg(autoGas ? "AUTO-GAZ BE" : "AUTO-GAZ KI", autoGas ? "csak kormanyozz!" : "; = gaz", 1.5f);
+    if (en) showMsg(autoGas ? "AUTO-GAS ON" : "AUTO-GAS OFF", autoGas ? "just steer!" : "; = gas", 1.5f);
+    else    showMsg(autoGas ? "AUTO-GAZ BE" : "AUTO-GAZ KI", autoGas ? "csak kormanyozz!" : "; = gaz", 1.5f);
   }
   if (km) {
     sound = !sound;
     prefs.putBool("snd", sound);
     if (!sound) { M5Cardputer.Speaker.stop(); engineF = 0; }
-    showMsg(sound ? "HANG BE" : "HANG KI", "", 1.2f);
+    showMsg(en ? (sound ? "SOUND ON" : "SOUND OFF") : (sound ? "HANG BE" : "HANG KI"), "", 1.2f);
   }
 
   switch (state) {

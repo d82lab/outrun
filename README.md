@@ -1,37 +1,54 @@
 # .D82 SUNSET RUN
 
-OutRun-hangulatú, színes pszeudo-3D autós játék **M5Stack Cardputer**-re (ESP32-S3, 240×135) – Cardputer ADV-n is.
+**English** · [Magyar](#magyar)
 
-## Jellemzők
-- Könnyű irányítás: alapból **automata gáz**, elég kormányozni
-- 5 pálya-téma, CHECKPOINT kapuknál váltanak: napfényes part, naplemente, sivatag, neon város, havas hegyek
-- Visszaszámláló idő, kapuknál plusz idő, forgalom, ütközés, letérés az útról
-- Motorhang és effektek, mentett legjobb pontszám (HI-SCORE)
+A colorful, OutRun-style pseudo-3D racing game for the **M5Stack Cardputer** and **Cardputer ADV** (ESP32-S3, 240×135).
 
-## Irányítás
-| Gomb | Funkció |
+## Features
+- Easy to play: **auto-gas** is ON by default – you only need to steer
+- 5 stages that change at every CHECKPOINT gate: sunny beach, sunset, desert, neon city, snowy peaks
+- Countdown timer with time bonus at checkpoints, traffic, crashes, off-road slowdown
+- Engine sound and effects, saved high score
+- English and Hungarian language (press `L`)
+
+## Controls
+| Key | Action |
 |---|---|
-| `,` / `A` | balra |
-| `/` / `D` | jobbra |
-| `;` / `W` | gáz |
-| `.` / `S` | fék |
-| `G` | automata gáz be/ki |
-| `M` | hang be/ki |
-| `P` | szünet |
-| `R` | kép megfordítása 180°-kal |
-| `ENTER` / G0 gomb | start |
-| `` ` `` (ESC) | vissza a menübe |
+| `,` / `A` | steer left |
+| `/` / `D` | steer right |
+| `;` / `W` | gas |
+| `.` / `S` | brake |
+| `G` | auto-gas on/off |
+| `M` | sound on/off |
+| `P` | pause |
+| `R` | rotate screen 180° |
+| `L` | language: English / Magyar |
+| `ENTER` / G0 button | start |
+| `` ` `` (ESC) | back to menu |
 
-## Telepítés (Arduino IDE)
-1. Alaplap-kezelőben: **M5Stack** csomag telepítése
-2. Könyvtárkezelőben: **M5Cardputer** könyvtár telepítése
-3. Nyisd meg a `D82_Sunset_Run/D82_Sunset_Run.ino` fájlt
-4. Alaplap: **M5Cardputer**, majd feltöltés
+## Install
+Ready-made firmware is built automatically on every update – see **Releases → firmware**:
+- `D82_Sunset_Run_Cardputer_FULL_0x0.bin` – full firmware, write to address **0x0** (M5Burner, web flasher, esptool)
+- `D82_Sunset_Run_Cardputer_APP.bin` – app only, for SD-card launchers (e.g. M5Launcher)
+
+Build it yourself (Arduino IDE): install the **M5Stack** board package and the **M5Cardputer** library, open `D82_Sunset_Run/D82_Sunset_Run.ino`, select board **M5Cardputer**, upload.
 
 ---
-© 2026 Dudik László – [d82lab.hu](https://d82lab.hu) · Ingyenes, nem üzleti célú alkotás.
 
-## Kész firmware (.bin)
-A GitHub minden frissítésnél automatikusan lefordítja a játékot. A kész fájlok a **Releases → firmware** oldalon vannak:
-- `D82_Sunset_Run_Cardputer_FULL_0x0.bin` – teljes firmware, **0x0** címre írandó (M5Burner / web flasher / esptool)
-- `D82_Sunset_Run_Cardputer_APP.bin` – csak az app, SD-kártyás launcherhez (pl. M5Launcher)
+<a name="magyar"></a>
+## Magyar
+
+Színes, OutRun-hangulatú pszeudo-3D autós játék **M5Stack Cardputer**-re és **Cardputer ADV**-re.
+
+- Könnyű irányítás: alapból **automata gáz**, elég kormányozni
+- 5 pálya-téma, a CHECKPOINT kapuknál váltanak: napfényes part, naplemente, sivatag, neon város, havas hegyek
+- Visszaszámláló idő, kapuknál plusz idő, forgalom, ütközés, letérés az útról
+- Motorhang és effektek, mentett legjobb pontszám
+- Angol és magyar nyelv (`L` gomb)
+
+**Irányítás:** `,` `/` kormány · `;` gáz · `.` fék · `G` automata gáz · `M` hang · `P` szünet · `R` kép forgatása 180° · `L` nyelv · `ENTER` start · `` ` `` menü
+
+**Telepítés:** a kész `.bin` fájlok a **Releases → firmware** oldalon vannak. A `FULL_0x0.bin` az M5Burnerhez / flasherhez (0x0 cím), az `APP.bin` SD-kártyás launcherhez (pl. M5Launcher).
+
+---
+© 2026 Dudik László · [d82lab.hu](https://d82lab.hu) · Free, non-commercial project / Ingyenes, nem üzleti célú alkotás.
