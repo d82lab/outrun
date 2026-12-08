@@ -1,0 +1,48 @@
+name: Cardputer firmware build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: M5Stack alaplap-csomag és könyvtárak telepítése
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://static-cdn.m5stack.com/resource/arduino/package_m5stack_index.json
+          arduino-cli core update-index
+          arduino-cli core install m5stack:esp32
+          arduino-cli lib install M5Cardputer
+
+      - name: Fordítás (M5Cardputer)
+        run: arduino-cli compile --fqbn m5stack:esp32:m5stack_cardputer --export-binaries D82_Sunset_Run
+
+      - name: Firmware fájlok összegyűjtése
+        run: |
+          mkdir -p out
+          B=$(find D82_Sunset_Run/build -type d -name '*cardputer*' | head -n1)
+          ls -la "$B"
+          cp "$B/D82_Sunset_Run.ino.merged.bin" out/D82_Sunset_Run_Cardputer_FULL_0x0.bin
+          cp "$B/D82_Sunset_Run.ino.bin"        out/D82_Sunset_Run_Cardputer_APP.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: D82_Sunset_Run_Cardputer
+          path: out/*.bin
+
+      - name: Kiadás (Release) frissítése
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view firmware >/dev/null 2>&1 || gh release create firmware --title ".D82 Sunset Run – Cardputer firmware" --notes "Automatikusan fordított firmware M5Stack Cardputerre."
+          gh release upload firmware out/*.bin --clobber

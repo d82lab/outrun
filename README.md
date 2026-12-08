@@ -29,3 +29,8 @@ OutRun-hangulatú, színes pszeudo-3D autós játék **M5Stack Cardputer**-re (E
 
 ---
 © 2026 Dudik László – [d82lab.hu](https://d82lab.hu) · Ingyenes, nem üzleti célú alkotás.
+
+## Kész firmware (.bin)
+A GitHub minden frissítésnél automatikusan lefordítja a játékot. A kész fájlok a **Releases → firmware** oldalon vannak:
+- `D82_Sunset_Run_Cardputer_FULL_0x0.bin` – teljes firmware, **0x0** címre írandó (M5Burner / web flasher / esptool)
+- `D82_Sunset_Run_Cardputer_APP.bin` – csak az app, SD-kártyás launcherhez (pl. M5Launcher)
