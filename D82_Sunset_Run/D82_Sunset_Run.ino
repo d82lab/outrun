@@ -5,7 +5,7 @@
    (c) 2026 Dudik László - d82lab.hu  |  Ingyenes, nem üzleti célú alkotás
   =====================================================================
    IRÁNYÍTÁS
-     ,  (vagy A) = balra          /  (vagy D) = jobbra
+     Z  (vagy , / A) = balra      /  (vagy D) = jobbra
      ;  (vagy W) = gáz            .  (vagy S) = fék
      G = automata gáz be/ki  (alapból BE: elég csak kormányozni!)
      M = hang be/ki     P = szünet     ENTER vagy G0 gomb = start
@@ -752,7 +752,7 @@ static void drawTitle() {
   txt(b, SW / 2, 47, 1, C_WHT, top_center);
   if ((millis() / 400) & 1) txt("ENTER = START", SW / 2, 60, 2, C_YEL, top_center);
   panel(14, 80, SW - 28, 38);
-  txt(TR(",  /  KORMANY    ;  GAZ    .  FEK", ",  /  STEER    ;  GAS    .  BRAKE"), SW / 2, 85, 1, C_WHT, top_center);
+  txt(TR("Z  /  KORMANY    ;  GAZ    .  FEK", "Z  /  STEER    ;  GAS    .  BRAKE"), SW / 2, 85, 1, C_WHT, top_center);
   txt(TR("G AUTOGAZ M HANG P SZUNET R FORDIT", "G AUTOGAS M SOUND P PAUSE R ROTATE"), SW / 2, 96, 1, C_WHT, top_center);
   if (en) snprintf(b, sizeof(b), "AUTO-GAS:%s SOUND:%s  L:ENG", autoGas ? "ON" : "OFF", sound ? "ON" : "OFF");
   else    snprintf(b, sizeof(b), "AUTO-GAZ:%s HANG:%s  L:MAGYAR", autoGas ? "BE" : "KI", sound ? "BE" : "KI");
@@ -851,7 +851,7 @@ void loop() {
   if (dt > 0.05f) dt = 0.05f;
 
   auto& kb = M5Cardputer.Keyboard;
-  kLeft  = kb.isKeyPressed(',') || kb.isKeyPressed('a');
+  kLeft  = kb.isKeyPressed('z') || kb.isKeyPressed(',') || kb.isKeyPressed('a');
   kRight = kb.isKeyPressed('/') || kb.isKeyPressed('d');
   kGas   = kb.isKeyPressed(';') || kb.isKeyPressed('w');
   kBrake = kb.isKeyPressed('.') || kb.isKeyPressed('s');

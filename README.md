@@ -14,7 +14,7 @@ A colorful, OutRun-style pseudo-3D racing game for the **M5Stack Cardputer** and
 ## Controls
 | Key | Action |
 |---|---|
-| `,` / `A` | steer left |
+| `Z` (or `,` / `A`) | steer left |
 | `/` / `D` | steer right |
 | `;` / `W` | gas |
 | `.` / `S` | brake |
@@ -46,7 +46,7 @@ Színes, OutRun-hangulatú pszeudo-3D autós játék **M5Stack Cardputer**-re é
 - Motorhang és effektek, mentett legjobb pontszám
 - Angol és magyar nyelv (`L` gomb)
 
-**Irányítás:** `,` `/` kormány · `;` gáz · `.` fék · `G` automata gáz · `M` hang · `P` szünet · `R` kép forgatása 180° · `L` nyelv · `ENTER` start · `` ` `` menü
+**Irányítás:** `Z` `/` kormány · `;` gáz · `.` fék · `G` automata gáz · `M` hang · `P` szünet · `R` kép forgatása 180° · `L` nyelv · `ENTER` start · `` ` `` menü
 
 **Telepítés:** a kész `.bin` fájlok a **Releases → firmware** oldalon vannak. A `FULL_0x0.bin` az M5Burnerhez / flasherhez (0x0 cím), az `APP.bin` SD-kártyás launcherhez (pl. M5Launcher).
 
