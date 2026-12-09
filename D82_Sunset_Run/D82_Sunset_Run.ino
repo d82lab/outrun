@@ -46,7 +46,10 @@ constexpr float SEG_L     = 200.0f;
 constexpr int   NSTAGES   = 5;
 constexpr int   CP_SEGS   = 900;                 // egy szakasz hossza (szegmens)
 constexpr int   N_SEG     = NSTAGES * CP_SEGS;
-constexpr int   FORK_SEG  = CP_SEGS - 45;        // elágazás-táblák helye
+constexpr int   FORK_LEN  = 110;                 // ennyi szegmensen át kettéválik az út
+constexpr int   FORK_RAMP = 50;                  // szétválás hossza
+constexpr int   FORK_SEG  = CP_SEGS - FORK_LEN;  // elágazás-tábla helye
+constexpr float SPLIT     = 1.8f;                // a két ág közepének távolsága
 constexpr int   RUMBLE    = 3;
 constexpr float ROAD_W    = 2000.0f;
 constexpr float CAM_H     = 1000.0f;
@@ -155,7 +158,8 @@ float raceTime = 0, nitroT = 0, shieldT = 0, spinT = 0, spinA = 0, weatherT = 1;
 float flashT = 0, lightCd = 5, animT = 0, dtSmooth = 0.03f;
 float fogS = 30, fogE = 62, fogMax = 0.9f;
 int stage = 0, curTheme = 0, prevTheme = 0, lastBlock = 0, steerDir = 0, lastSec = 99;
-int spinDir = 1, curWeather = W_CLEAR, passes = 0, coins = 0;
+int spinDir = 1, curWeather = W_CLEAR, passes = 0, coins = 0, aiSide = 1;
+bool forkMsgDone = false;
 bool stageHard = false;
 uint32_t score = 0, hiScore = 0, bestTime = 0, lastMs = 0, engMs = 0;
 bool autoGas = true, sound = true, offroad = false, braking = false, newRecord = false, newBest = false;
@@ -195,6 +199,36 @@ static bool playing() { return state == ST_PLAY || state == ST_PAUSE; }
 static float trafficMul() { return stageHard ? 0.82f : 1.0f; }
 static float scoreMul() { return stageHard ? 1.5f : 1.0f; }
 static char rankOf(uint32_t s) { return s >= 18000 ? 'S' : (s >= 13000 ? 'A' : (s >= 9000 ? 'B' : 'C')); }
+
+// ---- útelágazás: hány út van az adott szegmensen, és hol a közepük
+static bool forkActive() { return state == ST_TITLE || (playing() && stage < NSTAGES - 1); }
+static int roadsAt(int i, float* c) {
+  c[0] = 0; c[1] = 0;
+  if (!forkActive()) return 1;
+  int b = i / CP_SEGS, m = i % CP_SEGS;
+  if (b == lastBlock && m >= CP_SEGS - FORK_LEN) {
+    float t = (m - (CP_SEGS - FORK_LEN)) / (float)FORK_RAMP;
+    if (t > 1) t = 1;
+    t = t * t * (3 - 2 * t);
+    if (t < 0.03f) return 1;
+    c[0] = -t * SPLIT; c[1] = t * SPLIT;
+    return 2;
+  }
+  if (b == (lastBlock + 1) % NSTAGES) {
+    if (m <= 1) { c[0] = -SPLIT; c[1] = SPLIT; return 2; }
+    c[0] = (playerX > 0 ? 1 : -1) * SPLIT;
+  }
+  return 1;
+}
+// tárgyak (autók, díszletek, power-upok) oldalirányú helye az elágazásban
+static float shiftAt(int i, float off, int salt) {
+  float c[2];
+  if (roadsAt(i, c) == 2) {
+    float side = off < -0.2f ? -1.f : (off > 0.2f ? 1.f : ((salt & 1) ? 1.f : -1.f));
+    return off + side * c[1];
+  }
+  return off + c[0];
+}
 
 static void rrect(int x, int y, int w, int h, int r, uint16_t c) {
   if (w <= 0 || h <= 0) return;
@@ -286,7 +320,7 @@ static void buildTrack() {
   for (int i = 0; i < N_SEG; i++) {
     Seg& s = seg[i];
     int m = i % CP_SEGS;
-    if (m < 4 || m > CP_SEGS - 3 || (m > FORK_SEG - 4 && m < FORK_SEG + 4)) continue;
+    if (m < 4 || m > CP_SEGS - 3 || (m > FORK_SEG - 10 && m < FORK_SEG - 2)) continue;
     if (i % 150 == 70)       { s.kindR = 2; s.decoR = 17; }
     else if (i % 150 == 145) { s.kindL = 2; s.decoL = -17; }
     if (i % 6 == 0 && rndi(0, 3) && !s.kindL) { s.kindL = 1; s.decoL = -(int8_t)rndi(13, 22); }
@@ -300,7 +334,7 @@ static void buildTrack() {
   nPick = 0;
   for (int i = 60; i < N_SEG && nPick < NPICK; i += rndi(30, 60)) {
     int m = i % CP_SEGS;
-    if (m < 8 || m > FORK_SEG - 20) continue;
+    if (m < 8 || m > FORK_SEG - 25) continue;
     int r = rndi(0, 99);
     uint8_t t = r < 50 ? P_COIN : (r < 66 ? P_TIME : (r < 85 ? P_NITRO : P_SHIELD));
     picks[nPick] = { (int16_t)i, (int8_t)(LANES[rndi(0, 2)] * 10), t, false };
@@ -407,13 +441,13 @@ static void collect(uint8_t type) {
     case P_COIN:
       coins++; scoreF += 250 * scoreMul();
       snprintf(b, sizeof(b), "+%d", (int)(250 * scoreMul()));
-      addPop(b, C_GLD); sfx(1800, 50); sfx(2600, 90, true); break;
+      addPop(b, C_GLD); break;
     case P_TIME:
-      timeLeft += 5; addPop(TR("+5 MP", "+5 SEC"), C_GRN); sfx(1000, 80); sfx(1500, 120, true); break;
+      timeLeft += 5; addPop(TR("+5 MP", "+5 SEC"), C_GRN); break;
     case P_NITRO:
-      nitroT = 3.0f; addPop("NITRO!", C_BLU); sfx(500, 100); sfx(900, 160, true); break;
+      nitroT = 3.0f; addPop("NITRO!", C_BLU); break;
     case P_SHIELD:
-      shieldT = 6.0f; addPop(TR("PAJZS!", "SHIELD!"), C_CYN); sfx(700, 70); sfx(1100, 70, true); sfx(1400, 120, true); break;
+      shieldT = 6.0f; addPop(TR("PAJZS!", "SHIELD!"), C_CYN); break;
   }
 }
 
@@ -430,6 +464,9 @@ static void updateGame(float dt, bool ai, bool control) {
       float dz = wrapDz(cars[k].z - pz);
       if (dz > 0 && dz < 4000 && fabsf(cars[k].off - target) < 0.45f) target = cars[k].off > 0 ? -0.66f : 0.66f;
     }
+    float rc[2];
+    int nr = roadsAt(pi, rc);
+    target += (nr == 2) ? (aiSide > 0 ? rc[1] : rc[0]) : rc[0];
     L = playerX > target + 0.08f;
     R = playerX < target - 0.08f;
     G = speed < MAXSPD * 0.8f;
@@ -462,7 +499,12 @@ static void updateGame(float dt, bool ai, bool control) {
   else if (G) speed += (speed < maxNow ? (nitroT > 0 ? ACCEL * 3 : ACCEL * wa) : DECEL) * dt;
   else speed += DECEL * dt;
 
-  offroad = fabsf(playerX) > 1.0f;
+  {
+    float rc[2];
+    int nr = roadsAt(pi, rc);
+    offroad = true;
+    for (int j = 0; j < nr; j++) if (fabsf(playerX - rc[j]) <= 1.0f) offroad = false;
+  }
   if (offroad && speed > OFF_LIMIT) speed += OFF_DECEL * dt;
 
   if (crashCd > 0) crashCd -= dt;
@@ -472,7 +514,8 @@ static void updateGame(float dt, bool ai, bool control) {
     for (int k = 0; k < NCARS; k++) {
       Car& c = cars[k];
       float dz = wrapDz(c.z - pz);
-      if (spinT <= 0 && dz > -60 && dz < 160 && fabsf(c.off - playerX) < 0.36f && speed > c.spd * tm) {
+      float coff = shiftAt(segIndex(c.z), c.off, k);
+      if (spinT <= 0 && dz > -60 && dz < 160 && fabsf(coff - playerX) < 0.36f && speed > c.spd * tm) {
         if (shieldT > 0) {
           c.off += (c.off >= playerX ? 0.7f : -0.7f);
           c.off = constrain(c.off, -1.2f, 1.2f);
@@ -491,9 +534,15 @@ static void updateGame(float dt, bool ai, bool control) {
         int idx = (pi - k + N_SEG) % N_SEG;
         const Seg& s = seg[idx];
         bool hit = false;
-        if ((s.kindL == 1 || s.kindL == 2) && fabsf(playerX - s.decoL / 10.f) < (s.kindL == 2 ? 0.45f : 0.25f)) hit = true;
-        if ((s.kindR == 1 || s.kindR == 2) && fabsf(playerX - s.decoR / 10.f) < (s.kindR == 2 ? 0.45f : 0.25f)) hit = true;
-        if (idx % CP_SEGS == 0 && fabsf(fabsf(playerX) - 1.3f) < 0.15f) hit = true;
+        if ((s.kindL == 1 || s.kindL == 2) && fabsf(playerX - shiftAt(idx, s.decoL / 10.f, 0)) < (s.kindL == 2 ? 0.45f : 0.25f)) hit = true;
+        if ((s.kindR == 1 || s.kindR == 2) && fabsf(playerX - shiftAt(idx, s.decoR / 10.f, 0)) < (s.kindR == 2 ? 0.45f : 0.25f)) hit = true;
+        if (idx % CP_SEGS == 0) {
+          float rc[2];
+          if (roadsAt(idx, rc) == 2) {
+            const float posts[4] = { -SPLIT - 1.3f, -SPLIT + 1.3f, SPLIT - 1.3f, SPLIT + 1.3f };
+            for (int q = 0; q < 4; q++) if (fabsf(playerX - posts[q]) < 0.15f) hit = true;
+          } else if (fabsf(fabsf(playerX - rc[0]) - 1.3f) < 0.15f) hit = true;
+        }
         if (hit) {
           bool heavy = speed > MAXSPD * 0.35f;
           if (speed > MAXSPD / 6) speed = MAXSPD / 6;
@@ -505,7 +554,7 @@ static void updateGame(float dt, bool ai, bool control) {
       for (int k = 0; k < 2; k++) {
         int idx = (pi - k + N_SEG) % N_SEG;
         uint8_t p = pickAt[idx];
-        if (p && !picks[p - 1].taken && fabsf(playerX - picks[p - 1].off10 / 10.f) < 0.4f) {
+        if (p && !picks[p - 1].taken && fabsf(playerX - shiftAt(idx, picks[p - 1].off10 / 10.f, p)) < 0.4f) {
           picks[p - 1].taken = true;
           collect(picks[p - 1].type);
         }
@@ -513,7 +562,7 @@ static void updateGame(float dt, bool ai, bool control) {
     }
   }
 
-  playerX = constrain(playerX, -2.2f, 2.2f);
+  playerX = constrain(playerX, -3.2f, 3.2f);
   speed = constrain(speed, 0.f, MAXSPD * NITRO_MUL);
   position = wrapPos(position + speed * dt);
   bgOff += seg[pi].curve * (sc) * dt * 25.0f;
@@ -538,11 +587,15 @@ static void updateGame(float dt, bool ai, bool control) {
     bool forward = block == (lastBlock + 1) % NSTAGES;
     lastBlock = block;
     if (forward) {
+      bool wasFork = forkActive();
+      float side = playerX > 0 ? 1.f : -1.f;
+      forkMsgDone = false;
       if (state == ST_PLAY && block == 0) {
         goalReached();
       } else if (state == ST_PLAY) {
         bool hard = playerX > 0;
         enterStage(hard);
+        if (wasFork) playerX -= side * SPLIT;      // a választott ág lesz a főút
         int bonus = (hard ? 30 : 25) - 2 * stage;
         timeLeft += bonus;
         scoreF += 1000 * scoreMul();
@@ -555,6 +608,8 @@ static void updateGame(float dt, bool ai, bool control) {
         sfx(880, 100); sfx(1320, 180, true);
       } else if (state == ST_TITLE) {
         enterStage(playerX > 0);
+        if (wasFork) playerX -= side * SPLIT;
+        aiSide = rndi(0, 1) ? 1 : -1;
       }
     }
   }
@@ -568,6 +623,11 @@ static void updateGame(float dt, bool ai, bool control) {
   }
   if (flashT > 0) flashT -= dt;
 
+  if (state == ST_PLAY && !forkMsgDone && stage < NSTAGES - 1 && (pi % CP_SEGS) >= CP_SEGS - FORK_LEN - 25 && (pi / CP_SEGS) == lastBlock) {
+    forkMsgDone = true;
+    showMsg(TR("VALASSZ UTAT!", "CHOOSE ROUTE!"), TR("Z < KONNYU   |   NEHEZ > /", "Z < EASY   |   HARD > /"), 2.5f);
+    sfx(700, 90); sfx(700, 90, true);
+  }
   if (state == ST_PLAY) {
     raceTime += dt;
     timeLeft -= dt;
@@ -682,23 +742,31 @@ static void drawSegment(int n, int i, const Theme& t, float fog, int maxy) {
   uint16_t rumble = mix(alt ? t.rumble1 : t.rumble2, fogColor, fog);
   road = mix(road, fogColor, fog);
 
+  float ca[2], cb[2];
+  int nr = roadsAt(i, ca);
+  int nb = roadsAt((i + 1) % N_SEG, cb);
+  if (nb != nr) { cb[0] = ca[0]; cb[1] = ca[1]; }
+  const float hw = SW * 0.5f * ROAD_W;
+
   cv.setClipRect(0, 0, SW, maxy);
   cv.fillRect(0, b.y, SW, a.y - b.y, grass);
-  trap(a.x, a.y, a.w + a.w / 6, b.x, b.y, b.w + b.w / 6, rumble);
-  trap(a.x, a.y, a.w, b.x, b.y, b.w, road);
-
   int m = i % CP_SEGS;
-  if (m <= 1) {
-    for (int k = 0; k < 8; k++) {
-      uint16_t c = mix(((k + m) & 1) ? C_BLK : C_WHT, fogColor, fog);
-      float f = -1.0f + (2 * k + 1) / 8.0f;
-      trap(a.x + (int)(a.w * f), a.y, a.w / 8, b.x + (int)(b.w * f), b.y, b.w / 8, c);
+  for (int r = 0; r < nr; r++) {
+    int ax = a.x + (int)(a.scale * ca[r] * hw), bx = b.x + (int)(b.scale * cb[r] * hw);
+    trap(ax, a.y, a.w + a.w / 6, bx, b.y, b.w + b.w / 6, rumble);
+    trap(ax, a.y, a.w, bx, b.y, b.w, road);
+    if (m <= 1) {
+      for (int k = 0; k < 8; k++) {
+        uint16_t c = mix(((k + m) & 1) ? C_BLK : C_WHT, fogColor, fog);
+        float f = -1.0f + (2 * k + 1) / 8.0f;
+        trap(ax + (int)(a.w * f), a.y, a.w / 8, bx + (int)(b.w * f), b.y, b.w / 8, c);
+      }
+    } else if (!alt && a.w > 24) {
+      uint16_t lane = mix(t.lane, fogColor, fog);
+      int lw1 = a.w / 28 > 0 ? a.w / 28 : 1, lw2 = b.w / 28;
+      trap(ax - a.w / 3, a.y, lw1, bx - b.w / 3, b.y, lw2, lane);
+      trap(ax + a.w / 3, a.y, lw1, bx + b.w / 3, b.y, lw2, lane);
     }
-  } else if (!alt && a.w > 24) {
-    uint16_t lane = mix(t.lane, fogColor, fog);
-    int lw1 = a.w / 28 > 0 ? a.w / 28 : 1, lw2 = b.w / 28;
-    trap(a.x - a.w / 3, a.y, lw1, b.x - b.w / 3, b.y, lw2, lane);
-    trap(a.x + a.w / 3, a.y, lw1, b.x + b.w / 3, b.y, lw2, lane);
   }
   cv.clearClipRect();
 }
@@ -836,23 +904,48 @@ static void drawSign(int x, int y, float s, uint16_t col, const char* t) {
     cv.drawString(t, x, top + bh / 2);
   }
 }
-static void drawGate(const Proj& a, float s, bool goal) {
+static void drawGate(const Proj& a, float s, float coff, const char* t, uint16_t col) {
+  int cx = a.x + (int)(coff * ROAD_W * s);
   int half = (int)(1.3f * ROAD_W * s);
-  int xl = a.x - half, xr = a.x + half;
+  int xl = cx - half, xr = cx + half;
   int h = (int)(2600 * s);
   if (h < 4) return;
   int pw = (int)(120 * s); if (pw < 1) pw = 1;
   int bh = (int)(450 * s); if (bh < 2) bh = 2;
   cv.fillRect(xl - pw / 2, a.y - h, pw, h, C565(230, 230, 240));
   cv.fillRect(xr - pw / 2, a.y - h, pw, h, C565(230, 230, 240));
-  cv.fillRect(xl - pw / 2, a.y - h - bh, xr - xl + pw, bh, goal ? C565(30, 60, 220) : C565(220, 20, 40));
+  cv.fillRect(xl - pw / 2, a.y - h - bh, xr - xl + pw, bh, col);
   if (bh >= 6) {
-    const char* t = goal ? (state == ST_TITLE ? "START" : TR("CEL", "GOAL")) : "CHECKPOINT";
-    float ts = (xr - xl) * 0.6f / (strlen(t) * 6.0f), tmax = bh / 9.0f;
+    float ts = (xr - xl) * 0.7f / (strlen(t) * 6.0f), tmax = bh / 9.0f;
     cv.setTextSize(ts < tmax ? ts : tmax);
     cv.setTextDatum(middle_center);
     cv.setTextColor(C_WHT);
-    cv.drawString(t, a.x, a.y - h - bh / 2);
+    cv.drawString(t, cx, a.y - h - bh / 2);
+  }
+}
+// nagy útjelző híd az elágazás előtt: bal fele zöld (könnyű), jobb fele piros (nehéz)
+static void drawForkGantry(const Proj& a, float s) {
+  int half = (int)(1.5f * ROAD_W * s);
+  int xl = a.x - half, xr = a.x + half;
+  int h = (int)(2700 * s);
+  if (h < 4) return;
+  int pw = (int)(120 * s); if (pw < 1) pw = 1;
+  int bh = (int)(700 * s); if (bh < 3) bh = 3;
+  cv.fillRect(xl - pw / 2, a.y - h, pw, h, C_GRY);
+  cv.fillRect(xr - pw / 2, a.y - h, pw, h, C_GRY);
+  int top = a.y - h - bh;
+  cv.fillRect(xl, top, a.x - xl, bh, C565(20, 150, 60));
+  cv.fillRect(a.x, top, xr - a.x, bh, C565(200, 30, 40));
+  cv.drawRect(xl, top, xr - xl, bh, C_WHT);
+  if (bh >= 8) {
+    const char* l = TR("< KONNYU", "< EASY");
+    const char* r = TR("NEHEZ >", "HARD >");
+    float ts = (a.x - xl) * 0.75f / (8 * 6.0f), tmax = bh / 9.0f;
+    cv.setTextSize(ts < tmax ? ts : tmax);
+    cv.setTextDatum(middle_center);
+    cv.setTextColor(C_WHT);
+    cv.drawString(l, (xl + a.x) / 2, top + bh / 2);
+    cv.drawString(r, (a.x + xr) / 2, top + bh / 2);
   }
 }
 static void drawPickup(int x, int y, float s, uint8_t type) {
@@ -931,20 +1024,27 @@ static void renderSprites() {
     float s = a.scale * SW * 0.5f;
     cv.setClipRect(0, 0, SW, clipY[n]);
     const Seg& sg = seg[i];
-    if (sg.kindL) drawDeco(sg.kindL, t, a.x + (int)(s * sg.decoL / 10.0f * ROAD_W), a.y, s, true);
-    if (sg.kindR) drawDeco(sg.kindR, t, a.x + (int)(s * sg.decoR / 10.0f * ROAD_W), a.y, s, false);
-    if (i % CP_SEGS == 0) drawGate(a, s, i == 0);
-    if (showFork && i % CP_SEGS == FORK_SEG) {
-      drawSign(a.x - (int)(1.45f * ROAD_W * s), a.y, s, C565(20, 150, 60), TR("< KONNYU", "< EASY"));
-      drawSign(a.x + (int)(1.45f * ROAD_W * s), a.y, s, C565(200, 30, 40), TR("NEHEZ >", "HARD >"));
+    if (sg.kindL) drawDeco(sg.kindL, t, a.x + (int)(s * shiftAt(i, sg.decoL / 10.0f, 0) * ROAD_W), a.y, s, true);
+    if (sg.kindR) drawDeco(sg.kindR, t, a.x + (int)(s * shiftAt(i, sg.decoR / 10.0f, 0) * ROAD_W), a.y, s, false);
+    if (i % CP_SEGS == 0) {
+      float rc[2];
+      if (roadsAt(i, rc) == 2) {
+        drawGate(a, s, rc[0], stageName(easyNext(curTheme)), C565(20, 150, 60));
+        drawGate(a, s, rc[1], stageName(hardNext(curTheme)), C565(200, 30, 40));
+      } else if (i == 0 && state != ST_OVER) {
+        drawGate(a, s, rc[0], state == ST_TITLE ? "START" : TR("CEL", "GOAL"), C565(30, 60, 220));
+      } else {
+        drawGate(a, s, rc[0], "CHECKPOINT", C565(220, 20, 40));
+      }
     }
+    if (showFork && i % CP_SEGS == FORK_SEG - 6) drawForkGantry(a, s);
     uint8_t p = pickAt[i];
-    if (p && !picks[p - 1].taken) drawPickup(a.x + (int)(s * picks[p - 1].off10 / 10.0f * ROAD_W), a.y, s, picks[p - 1].type);
+    if (p && !picks[p - 1].taken) drawPickup(a.x + (int)(s * shiftAt(i, picks[p - 1].off10 / 10.0f, p) * ROAD_W), a.y, s, picks[p - 1].type);
     for (int k = 0; k < NCARS; k++) {
       if (carSeg[k] != i) continue;
       float pct = fmodf(cars[k].z, SEG_L) / SEG_L;
       float sc = (a.scale + (b.scale - a.scale) * pct) * SW * 0.5f;
-      int cx = a.x + (int)((b.x - a.x) * pct + sc * cars[k].off * ROAD_W);
+      int cx = a.x + (int)((b.x - a.x) * pct + sc * shiftAt(i, cars[k].off, k) * ROAD_W);
       int cy = a.y + (int)((b.y - a.y) * pct);
       drawCar(cx, cy, sc, cars[k].col);
     }
@@ -1015,11 +1115,6 @@ static void drawPlayer() {
       cv.fillCircle(cx + sx, by - 4, r, C_ORG);
       cv.fillCircle(cx + sx, by - 4, r / 2 + 1, C_YEL);
     }
-    for (int k = 0; k < 5; k++) {
-      int y = rndi(25, SH - 30), l = rndi(10, 28);
-      cv.drawFastHLine(rndi(0, 25), y, l, C565(220, 230, 255));
-      cv.drawFastHLine(SW - rndi(0, 25) - l, rndi(25, SH - 30), l, C565(220, 230, 255));
-    }
   }
   if (shieldT > 0 && (shieldT > 1.5f || ((millis() / 120) & 1))) {
     cv.drawEllipse(cx, by - 17, 44, 24, C_CYN);
@@ -1054,9 +1149,6 @@ static void drawWeather() {
       break;
     case W_SNOW:
       for (int i = 0; i < cnt; i++) { int sz = (i % 3 == 0) ? 2 : 1; cv.fillRect((int)pts[i].x, (int)pts[i].y, sz, sz, C_WHT); }
-      break;
-    case W_SAND:
-      for (int i = 0; i < cnt * 2 / 3; i++) cv.drawFastHLine((int)pts[i].x, (int)pts[i].y, 3 + (i % 4), C565(230, 180, 110));
       break;
     default: break;
   }
@@ -1093,7 +1185,7 @@ static void drawHUD() {
   // útelágazás-választó
   if (state == ST_PLAY && stage < NSTAGES - 1) {
     int toGate = CP_SEGS - (segIndex(position) % CP_SEGS);
-    if (toGate < 260) {
+    if (toGate < FORK_LEN + 60) {
       bool hard = playerX > 0, blink = (millis() / 200) & 1;
       txt(TR("< KONNYU", "< EASY"), 3, 42, 1, hard ? C565(40, 110, 60) : (blink ? C_GRN : C565(170, 255, 170)), top_left);
       txt(stageName(easyNext(curTheme)), 3, 51, 1, hard ? C_GRY : C_WHT, top_left);
